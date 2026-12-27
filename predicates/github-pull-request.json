@@ -39,6 +39,11 @@
           "type": "array",
           "items": { "$ref": "#/$defs/approver" }
         },
+        "commits_after_approval": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Pull request commits, in PR order, that no approval covers: the commits added after the furthest approved commit. Empty when an approval is on the PR head, and when the PR has no approvals (see approvers). Lists every PR commit when no approved commit is part of the PR any more (history rewritten after approval). Absent on evidence created before this field was introduced."
+        },
         "commits_on_target_branch": {
           "type": "array",
           "items": { "type": "string" }

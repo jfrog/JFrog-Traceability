@@ -48,6 +48,7 @@ jq -n \
           target_base_sha: $p.pr.target_base_sha
         },
         approvers: $p.approvers,
+        commits_after_approval: $p.commits_after_approval,
         commits_on_target_branch: $p.commits_on_target_branch,
         code_committers: $p.code_committers,
         commit_signatures: $p.commit_signatures,

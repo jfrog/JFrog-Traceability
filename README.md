@@ -14,6 +14,7 @@ One `github-pull-request` evidence per merge, containing:
 
 - **Merge metadata** — e.g. target branch, merge sha
 - **Approvers** — e.g. reviewers, approved shas
+- **Commits added after approval** — the commits pushed after the last approved commit and merged without a new approval
 - **Commits** — e.g. code committers, per-commit signature verification
 
 Full schema: [`predicates/github-pull-request.json`](predicates/github-pull-request.json).

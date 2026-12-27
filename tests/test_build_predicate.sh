@@ -54,6 +54,24 @@ test_git_pull_request_predicate_and_subject() {
   assert_equal "7" "$(jq -r '.pr_number' "$subj")" "subject pr_number"
 }
 
+test_predicate_carries_commits_after_approval() {
+  local pr_raw pred subj
+  pr_raw="${WORK}/raw-after-approval.json"
+  pred="${WORK}/pred-after-approval.json"; subj="${WORK}/subj-after-approval.json"
+
+  GITHUB_TOKEN="t" GITHUB_REPOSITORY="acme/widget" GITHUB_SERVER_URL="https://github.com" \
+    GITHUB_RUN_ID="5" PR_NUMBER="7" \
+    MOCK_CURL_FIXTURE="${TESTS_DIR}/fixtures/pr-merge/pr-merge-commits-after-approval.json" \
+    "${REPO_ROOT}/scripts/pull-request-merge/collect-pr-merge.sh" > "$pr_raw" || return 1
+
+  PR_RAW_SNAPSHOT_FILE="$pr_raw" \
+    PREDICATE_OUT="$pred" SUBJECT_OUT="$subj" \
+    "${REPO_ROOT}/scripts/build-predicate.sh" || return 1
+
+  assert_json_equal '["c3","c4"]' "$(jq -c '.pull_request_merge.commits_after_approval' "$pred")" "commits_after_approval carried into the predicate"
+}
+
 run_test test_git_pull_request_predicate_and_subject
+run_test test_predicate_carries_commits_after_approval
 
 report_results

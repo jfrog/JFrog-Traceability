@@ -17,6 +17,10 @@ export GITHUB_RUN_ID="999"
 export PR_NUMBER="7"
 export MOCK_CURL_FIXTURE="${TESTS_DIR}/fixtures/pr-merge/pr-merge-success.json"
 
+AFTER_APPROVAL_FIXTURE="${TESTS_DIR}/fixtures/pr-merge/pr-merge-commits-after-approval.json"
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+
 collect_pr_merge() {
   "${REPO_ROOT}/scripts/pull-request-merge/collect-pr-merge.sh"
 }
@@ -97,6 +101,46 @@ test_approvers_span_multiple_review_pages() {
   assert_equal "true" "$(printf '%s' "$approvers" | jq '[.[].login] | contains(["carol"])')" "page-2 approver carol present"
 }
 
+test_commits_after_approval_lists_commits_pushed_after_last_approved_commit() {
+  # PR commits are c1..c4. alice approved c1 and bob approved c2, then c3 and c4
+  # were pushed and merged with no further approval.
+  local out
+  out="$(MOCK_CURL_FIXTURE="$AFTER_APPROVAL_FIXTURE" collect_pr_merge)" || return 1
+  assert_json_equal '["c3","c4"]' "$(printf '%s' "$out" | jq -c '.commits_after_approval')" "commits pushed after the last approved commit" || return 1
+  assert_equal "false" "$(printf '%s' "$out" | jq -r '[.approvers[].is_pr_head_approval] | any')" "no approval is on the PR head"
+}
+
+test_commits_after_approval_is_empty_when_an_approval_is_on_pr_head() {
+  # alice approved the PR head, so bob's older approval leaves nothing uncovered.
+  local out
+  out="$(collect_pr_merge)" || return 1
+  assert_json_equal '[]' "$(printf '%s' "$out" | jq -c '.commits_after_approval')" "a head approval covers every commit"
+}
+
+test_commits_after_approval_lists_every_commit_when_approved_commit_left_the_pr() {
+  # Both approvals point at commits that are no longer part of the PR (history
+  # was rewritten after approval), so no current commit was approved.
+  local fixture out
+  fixture="${WORK}/rewritten.json"
+  jq 'map(if .path == "/repos/acme/widget/pulls/7/reviews"
+          then .body |= map(.commit_id = "gone-" + .commit_id) else . end)' \
+    "$AFTER_APPROVAL_FIXTURE" > "$fixture" || return 1
+  out="$(MOCK_CURL_FIXTURE="$fixture" collect_pr_merge)" || return 1
+  assert_json_equal '["c1","c2","c3","c4"]' "$(printf '%s' "$out" | jq -c '.commits_after_approval')" "every PR commit is unapproved"
+}
+
+test_commits_after_approval_is_empty_without_approvals() {
+  # Nothing can be "after approval" when the PR was never approved; the empty
+  # approvers list is the signal for that case.
+  local fixture out
+  fixture="${WORK}/no-approvals.json"
+  jq 'map(if .path == "/repos/acme/widget/pulls/7/reviews" then .body = [] else . end)' \
+    "$AFTER_APPROVAL_FIXTURE" > "$fixture" || return 1
+  out="$(MOCK_CURL_FIXTURE="$fixture" collect_pr_merge)" || return 1
+  assert_json_equal '[]' "$(printf '%s' "$out" | jq -c '.commits_after_approval')" "no approvals -> nothing after approval" || return 1
+  assert_equal "0" "$(printf '%s' "$out" | jq '.approvers | length')" "no approvers"
+}
+
 run_test test_collects_merged_pr_fields
 run_test test_approvers_are_deduped_latest_per_login
 run_test test_commits_and_committers
@@ -105,5 +149,9 @@ run_test test_approver_email_enriched_from_public_profile
 run_test test_commit_signatures_and_verification_summary
 run_test test_unmerged_pr_fails
 run_test test_approvers_span_multiple_review_pages
+run_test test_commits_after_approval_lists_commits_pushed_after_last_approved_commit
+run_test test_commits_after_approval_is_empty_when_an_approval_is_on_pr_head
+run_test test_commits_after_approval_lists_every_commit_when_approved_commit_left_the_pr
+run_test test_commits_after_approval_is_empty_without_approvals
 
 report_results

@@ -45,6 +45,7 @@ jq -r --argjson subj "$subject_json" "$MD_HELPERS"'
   + "- **Target branch:** " + ($pm.merge.target_branch | dash) + "\n"
   + "- **Merged by:** " + ($pm.merge.merged_by | dash) + "\n"
   + "- **Merged at:** " + ($pm.merge.merged_at | dash) + "\n"
+  + "- **Commits added after approval:** " + (($pm.commits_after_approval // []) | length | tostring) + "\n"
   + "\n## Merge Details\n"
   + "- **Merge commit:** `" + ($pm.merge.merge_commit_sha | dash) + "`\n"
   + "- **Target base SHA:** `" + ($pm.merge.target_base_sha | dash) + "`\n"
@@ -61,6 +62,9 @@ jq -r --argjson subj "$subject_json" "$MD_HELPERS"'
            + (.submitted_at | dash) + " | "
            + (if .is_pr_head_approval then "yes" else "no" end) + " |"
          ) | join("\n")) + "\n" end)
+  + "\n## Commits Added After Approval (" + (($pm.commits_after_approval // []) | length | tostring) + ")\n\n"
+  + (if (($pm.commits_after_approval // []) | length) == 0 then "_None_\n"
+     else (($pm.commits_after_approval // []) | map("- `" + (. | safe) + "`") | join("\n")) + "\n" end)
   + "\n## Commits on Target Branch (" + (($pm.commits_on_target_branch // []) | length | tostring) + ")\n\n"
   + (if (($pm.commits_on_target_branch // []) | length) == 0 then "_None_\n"
      else (($pm.commits_on_target_branch // []) | map("- `" + (. | safe) + "`") | join("\n")) + "\n" end)

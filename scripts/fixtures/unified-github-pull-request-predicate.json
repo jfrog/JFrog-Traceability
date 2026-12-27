@@ -31,6 +31,7 @@
 				"verified": true
 			}
 		],
+		"commits_after_approval": [],
 		"commits_on_target_branch": [
 			"ff1c792ee34d867a484a2375aee0b94ad1d18dd3",
 			"dba5a2f652babc35867475e4ba3768efabcc52ce"
