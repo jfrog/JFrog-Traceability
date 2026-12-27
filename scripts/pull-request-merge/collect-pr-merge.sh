@@ -103,6 +103,24 @@ COMMIT_SIGNATURES=$(bash "${SCRIPT_DIR}/get-pr-commits.sh" \
   "$GH_REPO" \
   "$PR_NUMBER")
 
+# Commits added after approval: the PR commits that no approval covers. Each
+# approval covers the PR's commits up to the commit it was submitted on, so the
+# uncovered ones are those after the furthest approved commit. An approval on
+# the PR head covers everything; an approval whose commit is no longer part of
+# the PR (history rewritten after approval) covers nothing. With no approvals
+# the list is empty: the empty approvers list is the signal for that case.
+COMMITS_AFTER_APPROVAL=$(jq -n \
+  --argjson approvers "$APPROVERS" \
+  --argjson commit_signatures "$COMMIT_SIGNATURES" '
+  ($commit_signatures | map(.sha)) as $pr_commits
+  | [ $approvers[]
+      | if .is_pr_head_approval then []
+        else (.approved_sha as $approved | $pr_commits | index($approved)) as $position
+          | if $position == null then $pr_commits else $pr_commits[$position + 1:] end
+        end ]
+  | if length == 0 then [] else min_by(length) end
+')
+
 # Best-effort identity enrichment, using only the workflow token - no extra
 # inputs or scopes. GitHub attests only part of each identity: commit metadata
 # carries the author email but resolves a login only when that email is verified
@@ -157,6 +175,7 @@ jq -n \
   --arg merged_at "$MERGED_AT" \
   --arg merged_by "$MERGED_BY" \
   --argjson approvers "$APPROVERS" \
+  --argjson commits_after_approval "$COMMITS_AFTER_APPROVAL" \
   --argjson commits_on_target_branch "$COMMITS_ON_TARGET_BRANCH" \
   --argjson code_committers "$CODE_COMMITTERS" \
   --argjson commit_signatures "$COMMIT_SIGNATURES" \
@@ -178,6 +197,7 @@ jq -n \
       merged_by: $merged_by
     },
     approvers: $approvers,
+    commits_after_approval: $commits_after_approval,
     commits_on_target_branch: $commits_on_target_branch,
     code_committers: $code_committers,
     commit_signatures: $commit_signatures,

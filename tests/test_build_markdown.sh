@@ -100,6 +100,55 @@ JSON
   assert_render_safe "$out" "report must be render-safe"
 }
 
+# Renders a report for a predicate whose commits_after_approval is $1 (a JSON
+# array) and prints it.
+render_report_with_commits_after_approval() {
+  local commits_after_approval="$1" pred md
+  pred="${WORK}/pred-after-approval.json"; md="${WORK}/report-after-approval.md"
+
+  jq -n --argjson commits_after_approval "$commits_after_approval" '{
+    pull_request_merge: {
+      merge: { merge_commit_sha: "ed0be7a1", target_branch: "main" },
+      approvers: [
+        { login: "hubot", submitted_at: "2026-07-23T11:27:58Z", is_pr_head_approval: false }
+      ],
+      commits_after_approval: $commits_after_approval,
+      commits_on_target_branch: ["55bf3c3a", "0b2b9eec", "ed0be7a1"],
+      code_committers: [],
+      commit_signatures: [],
+      all_commits_verified: false,
+      collection: {}
+    }
+  }' > "$pred" || return 1
+
+  PREDICATE_FILE="$pred" MARKDOWN_OUT="$md" \
+    "${REPO_ROOT}/scripts/build-markdown.sh" 2>/dev/null || return 1
+  cat "$md"
+}
+
+test_markdown_lists_commits_added_after_approval() {
+  local out
+  out="$(render_report_with_commits_after_approval '["0b2b9eec"]')" || return 1
+  assert_contains "$out" "## Commits Added After Approval (1)" "section with count" || return 1
+  assert_contains "$out" "**Commits added after approval:** 1" "summary line" || return 1
+  local section="${out#*## Commits Added After Approval}"
+  section="${section%%## Commits on Target Branch*}"
+  assert_contains "$section" '- `0b2b9eec`' "unapproved commit listed in the section" || return 1
+  assert_render_safe "$out" "report must be render-safe"
+}
+
+test_markdown_shows_none_when_no_commits_added_after_approval() {
+  local out
+  out="$(render_report_with_commits_after_approval '[]')" || return 1
+  assert_contains "$out" "## Commits Added After Approval (0)" "section with zero count" || return 1
+  assert_contains "$out" "**Commits added after approval:** 0" "summary line" || return 1
+  local section="${out#*## Commits Added After Approval}"
+  section="${section%%## Commits on Target Branch*}"
+  assert_contains "$section" "_None_" "empty section says none"
+}
+
 run_test test_git_pull_request_markdown_renders_merge_section
+run_test test_markdown_lists_commits_added_after_approval
+run_test test_markdown_shows_none_when_no_commits_added_after_approval
 
 report_results
